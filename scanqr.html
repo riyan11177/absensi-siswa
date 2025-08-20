@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Aplikasi Absensi & QR Generator</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; text-align: center; }
+    nav { margin-bottom: 20px; }
+    nav button { margin: 5px; padding: 10px 20px; cursor: pointer; border: none; border-radius: 8px; }
+    nav button.active { background: #4CAF50; color: white; }
+    section { display: none; }
+    section.active { display: block; }
+    #reader { width: 320px; margin: auto; }
+    input { margin: 5px; padding: 8px; width: 250px; }
+    #qrcode { margin-top: 20px; }
+    #status { margin-top: 15px; font-weight: bold; }
+    a { display: block; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h2>📌 Aplikasi Absensi & QR Generator</h2>
+
+  <!-- Navigation -->
+  <nav>
+    <button id="btnAbsensi" class="active" onclick="showTab('absensi')">📷 Absensi</button>
+    <button id="btnGenerator" onclick="showTab('generator')">📝 QR Generator</button>
+  </nav>
+
+  <!-- Absensi Section -->
+  <section id="absensi" class="active">
+    <h3>Scan QR untuk Absensi</h3>
+    <div id="reader"></div>
+    <p id="status"></p>
+  </section>
+
+  <!-- Generator Section -->
+  <section id="generator">
+    <h3>Buat QR Code Siswa</h3>
+    <input type="text" id="nis" placeholder="NIS"><br>
+    <input type="text" id="nama" placeholder="Nama"><br>
+    <input type="text" id="kelas" placeholder="Kelas"><br>
+    <button onclick="generateQR()">Generate QR</button>
+    <div id="qrcode">
+      <canvas id="qr"></canvas>
+    </div>
+    <a id="downloadLink" style="display:none;" download="qrcode.png">⬇️ Download QR</a>
+  </section>
+
+  <script>
+    // 🔹 ganti dengan URL Web App Google Apps Script Anda
+    const scriptURL = "PASTE_URL_APPS_SCRIPT_DISINI";
+
+    // Tab switching
+    function showTab(tab) {
+      document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      document.getElementById(tab).classList.add("active");
+      document.getElementById("btn" + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add("active");
+    }
+
+    // 🔹 Absensi (scan QR)
+    function sendData(qrText) {
+      try {
+        const data = JSON.parse(qrText); // QR berisi JSON {nis, nama, kelas}
+        fetch(scriptURL, {
+          method: "POST",
+          body: JSON.stringify({
+            nis: data.nis,
+            nama: data.nama,
+            kelas: data.kelas,
+            status: "Hadir"
+          }),
+        })
+        .then(res => res.json())
+        .then(res => {
+          if (res.result === "success") {
+            document.getElementById("status").innerHTML = "✅ " + res.message + ": " + data.nama;
+          } else if (res.result === "duplicate") {
+            document.getElementById("status").innerHTML = "⚠️ " + res.message + " (" + data.nama + ")";
+          } else {
+            document.getElementById("status").innerHTML = "❌ Gagal kirim data";
+          }
+        })
+        .catch(err => {
+          document.getElementById("status").innerHTML = "❌ Error jaringan";
+        });
+      } catch(e) {
+        document.getElementById("status").innerHTML = "⚠️ QR tidak valid";
+      }
+    }
+
+    const html5QrCode = new Html5Qrcode("reader");
+    Html5Qrcode.getCameras().then(devices => {
+      if (devices && devices.length) {
+        html5QrCode.start(
+          devices[0].id,
+          { fps: 10, qrbox: 250 },
+          qrText => { sendData(qrText); }
+        );
+      }
+    });
+
+    // 🔹 Generator QR
+    var qr = new QRious({
+      element: document.getElementById('qr'),
+      size: 250,
+      value: ''
+    });
+
+    function generateQR() {
+      let nis = document.getElementById("nis").value;
+      let nama = document.getElementById("nama").value;
+      let kelas = document.getElementById("kelas").value;
+
+      if (!nis || !nama || !kelas) {
+        alert("Lengkapi semua data siswa!");
+        return;
+      }
+
+      let data = JSON.stringify({ nis: nis, nama: nama, kelas: kelas });
+      qr.value = data;
+
+      let qrCanvas = document.getElementById("qr");
+      let link = document.getElementById("downloadLink");
+      link.href = qrCanvas.toDataURL("image/png");
+      link.download = nis + "_" + nama + ".png";
+      link.style.display = "inline-block";
+      link.innerText = "⬇️ Download QR " + nama;
+    }
+  </script>
+</body>
+</html>
